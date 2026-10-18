@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: php-apache
+  namespace: autoscale-demo
+spec:
+  ingressClassName: nginx
+  rules:
+    # localtest.me always resolves to 127.0.0.1
+    - host: demo.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: php-apache
+                port:
+                  number: 80
