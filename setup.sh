@@ -22,7 +22,6 @@ echo ">> Installing ingress-nginx ($INGRESS_NGINX_VERSION, kind provider)"
 kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX_VERSION}/deploy/static/provider/kind/deploy.yaml"
 # Wait for the Deployment first: right after apply, the controller pod may not exist yet.
 kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=180s
-kubectl -n ingress-nginx wait --for=condition=complete job/ingress-nginx-admission-create --timeout=120s
 
 echo ">> Installing metrics-server ($METRICS_SERVER_VERSION)"
 kubectl apply -f "https://github.com/kubernetes-sigs/metrics-server/releases/download/${METRICS_SERVER_VERSION}/components.yaml"
