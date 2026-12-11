@@ -1,7 +1,5 @@
 # Kubernetes Lab: Ingress and Horizontal Pod Autoscaling
 
-[![CI](https://github.com/the-jodingo/devops-k8s-ingress-hpa/actions/workflows/ci.yml/badge.svg)](https://github.com/the-jodingo/devops-k8s-ingress-hpa/actions/workflows/ci.yml)
-
 This lab runs a CPU-heavy web app on a local [kind](https://kind.sigs.k8s.io/)
 cluster, exposes it through an **Ingress** with a hostname, and lets a
 **HorizontalPodAutoscaler (HPA)** scale it from 1 to 6 pods under load and back
@@ -73,7 +71,8 @@ sequenceDiagram
 | `hpa.yaml` | `autoscaling/v2` HPA: 50% CPU target, 1 to 6 replicas, 60s scale-down window |
 | `load-generator.yaml` | A busybox pod that sends requests in a loop |
 | `scripts/record-scaling.sh` | Runs a load test and saves the HPA numbers to `docs/scaling-log.txt` |
-| `.github/workflows/ci.yml` | Validates the manifests and runs the whole lab on kind in GitHub Actions |
+| `scripts/validate.sh` | Schema-checks the manifests with kubeconform and lints the scripts with shellcheck |
+| `scripts/e2e.sh` | Builds the cluster, deploys the app, and checks the Ingress and the HPA |
 
 ## Step-by-step guide
 
@@ -172,14 +171,19 @@ screenshot of it (or of step 6) to this README.
 kind delete cluster --name autoscale
 ```
 
-## CI
+## Automated checks
 
-Every push and pull request runs two jobs in GitHub Actions:
+Run these before you push:
 
-| Job | What it checks |
+```bash
+./scripts/validate.sh        # kubeconform + shellcheck (static, no cluster needed)
+./scripts/e2e.sh --cleanup   # full test on a fresh kind cluster, then delete it
+```
+
+| Script | What it checks |
 |---|---|
-| Validate manifests | `kubeconform -strict` against the Kubernetes schemas, and `shellcheck` on the scripts |
-| End-to-end test on kind | Builds the cluster with `setup.sh`, deploys the app, checks that the Ingress returns `OK!`, and checks that the HPA receives a CPU metric |
+| `scripts/validate.sh` | Every manifest against the Kubernetes schemas (`kubeconform -strict`), and both shell scripts (`shellcheck`) |
+| `scripts/e2e.sh` | Builds the cluster with `setup.sh`, deploys the app, checks that the Ingress returns `OK!`, and checks that the HPA receives a CPU metric |
 
 ## About ingress-nginx
 
