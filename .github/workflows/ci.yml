@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate manifests (kubeconform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz \
+            | tar -xz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+
+      - name: Validate against the Kubernetes schemas
+        run: kubeconform -strict -summary -ignore-filename-pattern 'kind-config.yaml' namespace.yaml deployment.yaml service.yaml ingress.yaml hpa.yaml load-generator.yaml
+
+      - name: Lint shell scripts
+        run: shellcheck setup.sh scripts/*.sh
+
+  e2e:
+    name: End-to-end test on kind
+    runs-on: ubuntu-latest
+    needs: validate
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kind and kubectl
+        uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Create cluster with ingress-nginx and metrics-server
+        run: ./setup.sh
+
+      - name: Deploy the app
+        run: |
+          kubectl apply -f namespace.yaml
+          # The ingress-nginx admission webhook can need a few seconds after the controller is ready.
+          for i in $(seq 1 10); do
+            kubectl apply -f deployment.yaml -f service.yaml -f ingress.yaml -f hpa.yaml && break
+            echo "Apply failed (attempt $i); retrying in 6s"; sleep 6
+          done
+          kubectl -n autoscale-demo rollout status deployment/php-apache --timeout=180s
+
+      - name: Check the Ingress routes traffic
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://demo.localtest.me | grep -q "OK!"; then echo "Ingress OK"; exit 0; fi
+            sleep 5
+          done
+          echo "Ingress did not return OK!" >&2
+          kubectl -n ingress-nginx logs deploy/ingress-nginx-controller --tail=50
+          exit 1
+
+      - name: Check the HPA reads CPU metrics
+        run: |
+          for i in $(seq 1 36); do
+            cpu=$(kubectl -n autoscale-demo get hpa php-apache -o jsonpath='{.status.currentMetrics[0].resource.current.averageUtilization}')
+            if [ -n "$cpu" ]; then echo "HPA sees CPU at ${cpu}%"; exit 0; fi
+            sleep 5
+          done
+          echo "HPA never received a CPU metric" >&2
+          kubectl -n autoscale-demo describe hpa php-apache
+          exit 1
+
+      - name: Show final state
+        if: always()
+        run: kubectl -n autoscale-demo get deploy,svc,ingress,hpa,pods -o wide

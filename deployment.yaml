@@ -3,6 +3,8 @@ kind: Deployment
 metadata:
   name: php-apache
   namespace: autoscale-demo
+  labels:
+    app: php-apache
 spec:
   replicas: 1
   selector:
@@ -15,14 +17,28 @@ spec:
     spec:
       containers:
         - name: php-apache
+          # Sample app from the Kubernetes docs: each request burns some CPU.
           image: registry.k8s.io/hpa-example
           ports:
-            - containerPort: 80
+            - name: http
+              containerPort: 80
           resources:
-            # HPA needs CPU requests to calculate utilization
+            # The HPA measures utilization as a percentage of this request.
             requests:
               cpu: 100m
               memory: 64Mi
             limits:
               cpu: 300m
               memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10

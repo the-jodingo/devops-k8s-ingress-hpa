@@ -18,5 +18,8 @@ spec:
           type: Utilization
           averageUtilization: 50
   behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
     scaleDown:
+      # Wait 60s of low load before removing pods, to avoid flapping.
       stabilizationWindowSeconds: 60
